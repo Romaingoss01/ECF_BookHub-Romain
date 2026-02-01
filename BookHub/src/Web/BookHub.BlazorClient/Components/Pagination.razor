@@ -1,0 +1,46 @@
+<nav aria-label="Pagination">
+    <ul class="pagination justify-content-center">
+
+
+        <li class="page-item @(CurrentPage == 1 ? "disabled" : "")">
+            <a class="page-link" @onclick="() => ChangePage(CurrentPage - 1)">Précédent</a>
+        </li>
+
+
+
+        @for (int p = 1; p <= TotalPages; p++)
+        {
+            <li class="page-item @(p == CurrentPage ? "active" : "")">
+                <a class="page-link" @onclick="() => ChangePage(p)">@p</a>
+            </li>
+        }
+
+
+        <li class="page-item @(CurrentPage == TotalPages ? "disabled" : "")">
+            <a class="page-link" @onclick="() => ChangePage(CurrentPage + 1)">Suivant</a>
+        </li>
+    </ul>
+</nav>
+
+
+
+
+@code {
+    [Parameter]
+    public int CurrentPage { get; set; } = 1;
+
+    [Parameter]
+    public int TotalPages { get; set; } = 1;
+
+    [Parameter]
+    public EventCallback<int> OnPageChanged { get; set; }
+
+    private async Task ChangePage(int page)
+    {
+        if (page < 1 || page > TotalPages || page == CurrentPage)
+            return;
+
+        CurrentPage = page;
+        await OnPageChanged.InvokeAsync(page);
+    }
+}

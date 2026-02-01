@@ -1,0 +1,158 @@
+@page "/books"
+@using BookHub.Shared.DTOs
+@inject IBookService BookService
+@inject ILoanService LoanService
+@inject AuthStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Catalogue - BookHub</PageTitle>
+
+<h1>Catalogue des livres</h1>
+
+<div class="row mb-4">
+    <div class="col-md-6">
+        <div class="input-group">
+            <input type="text" class="form-control"
+                   placeholder="Rechercher un livre..."
+                   @bind="searchTerm" @bind:event="oninput" />
+            <button class="btn btn-outline-primary" @onclick="Search">
+                Rechercher
+            </button>
+        </div>
+    </div>
+
+    <div class="col-md-3">
+        <select class="form-select" @bind="selectedCategory">
+            <option value="">Toutes les catégories</option>
+            @foreach (var category in categories)
+            {
+                <option value="@category">@category</option>
+            }
+        </select>
+    </div>
+</div>
+
+@if (isLoading)
+{
+    <p>Chargement...</p>
+}
+else if (!filteredBooks.Any())
+{
+    <div class="alert alert-info">Aucun livre trouvé.</div>
+}
+else
+{
+    <div class="row g-4">
+        @foreach (var book in filteredBooks)
+        {
+            <div class="col-md-3">
+                <div class="card h-100">
+                    <div class="card-body">
+                        <h5>@book.Title</h5>
+                        <p class="text-muted">@book.Author</p>
+
+                        <span class="badge @(book.IsAvailable ? "bg-success" : "bg-danger")">
+                            @(book.IsAvailable
+                                ? $"{book.AvailableCopies} disponible(s)"
+                                : "Indisponible")
+                        </span>
+                    </div>
+
+                    <div class="card-footer">
+                        <button class="btn btn-success btn-sm w-100"
+                                disabled="@(isBorrowing || !book.IsAvailable || !AuthStateProvider.IsAuthenticated)"
+                                @onclick="() => BorrowBook(book)">
+                            Emprunter
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(message))
+{
+    <p class="@messageClass mt-3">@message</p>
+}
+
+@code {
+    private List<BookDto> books = new();
+    private bool isLoading = true;
+    private string searchTerm = string.Empty;
+    private string selectedCategory = string.Empty;
+    private List<string> categories = new();
+    private bool isBorrowing;
+    private string? message;
+    private string messageClass = string.Empty;
+
+    private IEnumerable<BookDto> filteredBooks =>
+        books.Where(b =>
+            (string.IsNullOrEmpty(selectedCategory) || b.Category == selectedCategory) &&
+            (string.IsNullOrEmpty(searchTerm) ||
+             b.Title.Contains(searchTerm, StringComparison.OrdinalIgnoreCase)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadBooks();
+    }
+
+    private async Task LoadBooks()
+    {
+        isLoading = true;
+        books = (await BookService.GetAllBooksAsync()).ToList();
+        categories = books.Select(b => b.Category).Distinct().OrderBy(c => c).ToList();
+        isLoading = false;
+    }
+
+    private async Task Search()
+    {
+        isLoading = true;
+
+        books = string.IsNullOrWhiteSpace(searchTerm)
+            ? (await BookService.GetAllBooksAsync()).ToList()
+            : (await BookService.SearchBooksAsync(searchTerm)).ToList();
+
+        isLoading = false;
+    }
+
+    private async Task BorrowBook(BookDto book)
+    {
+        if (AuthStateProvider.CurrentUser is null)
+            return;
+
+        isBorrowing = true;
+
+        try
+        {
+            var createLoanDto = new CreateLoanDto(
+                AuthStateProvider.CurrentUser.Id,
+                book.Id
+            );
+
+            await LoanService.CreateLoanAsync(createLoanDto);
+
+            books = books.Select(b =>
+                b.Id == book.Id
+                    ? b with
+                    {
+                        IsAvailable = false,
+                        AvailableCopies = Math.Max(0, b.AvailableCopies - 1)
+                    }
+                    : b
+            ).ToList();
+
+            message = $"Livre '{book.Title}' emprunté avec succès.";
+            messageClass = "text-success";
+        }
+        catch (Exception ex)
+        {
+            message = $"Erreur : {ex.Message}";
+            messageClass = "text-danger";
+        }
+        finally
+        {
+            isBorrowing = false;
+        }
+    }
+}

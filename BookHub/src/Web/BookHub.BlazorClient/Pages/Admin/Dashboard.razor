@@ -1,0 +1,125 @@
+@page "/admin/dashboard"
+
+@using DTOsLoanStatus = BookHub.Shared.DTOs.LoanStatus
+@inject BookHub.BlazorClient.Services.ILoanService LoanService
+@inject AuthStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Administration - BookHub</PageTitle>
+
+@if (!AuthStateProvider.IsAuthenticated || !AuthStateProvider.IsAdmin)
+{
+    <div class="alert alert-danger mt-4">
+        Accès refusé. Cette page est réservée aux administrateurs.
+    </div>
+}
+else if (isLoading)
+{
+    <p><em>Chargement du tableau de bord...</em></p>
+}
+else
+{
+    <h1 class="mb-4">Tableau de bord administrateur</h1>
+
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card text-white bg-primary">
+                <div class="card-body">
+                    <h5 class="card-title">Emprunts totaux</h5>
+                    <p class="card-text display-6">@totalLoans</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card text-white bg-success">
+                <div class="card-body">
+                    <h5 class="card-title">Emprunts actifs</h5>
+                    <p class="card-text display-6">@activeLoans</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card text-white bg-danger">
+                <div class="card-body">
+                    <h5 class="card-title">Emprunts en retard</h5>
+                    <p class="card-text display-6">@overdueLoans</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <div class="card text-white bg-info">
+                <div class="card-body">
+                    <h5 class="card-title">Utilisateurs</h5>
+                    <p class="card-text display-6">—</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <h3>Emprunts en retard</h3>
+
+    @if (!overdueLoansList.Any())
+    {
+        <p>Aucun emprunt en retard</p>
+    }
+    else
+    {
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>Livre</th>
+                    <th>Utilisateur</th>
+                    <th>Date limite</th>
+                    <th>Pénalité</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var loan in overdueLoansList)
+                {
+                    <tr>
+                        <td>@loan.BookTitle</td>
+                        <td>@loan.UserEmail</td>
+                        <td>@loan.DueDate.ToLocalTime().ToString("g")</td>
+                        <td>@loan.PenaltyAmount.ToString("C")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+}
+
+@code {
+    private bool isLoading = true;
+
+    private int totalLoans;
+    private int activeLoans;
+    private int overdueLoans;
+
+    private List<BookHub.Shared.DTOs.LoanDto> overdueLoansList = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthStateProvider.IsAuthenticated || !AuthStateProvider.IsAdmin)
+        {
+            await Task.Delay(1500);
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        try
+        {
+            overdueLoansList = (await LoanService.GetOverdueLoansAsync()).ToList();
+
+            overdueLoans = overdueLoansList.Count;
+            activeLoans = overdueLoansList.Count(l => l.Status == DTOsLoanStatus.Active);
+            totalLoans = overdueLoans;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

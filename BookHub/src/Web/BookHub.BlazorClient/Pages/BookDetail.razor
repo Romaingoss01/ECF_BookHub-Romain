@@ -1,0 +1,103 @@
+@page "/books/{Id:guid}"
+
+@using BookHub.Shared.DTOs
+@inject IBookService BookService
+@inject ILoanService LoanService
+@inject AuthStateProvider AuthStateProvider
+@inject NavigationManager Navigation
+
+<PageTitle>Détail du livre - BookHub</PageTitle>
+
+@if (book == null)
+{
+    <p>Chargement du livre...</p>
+}
+else
+{
+    <div class="mb-3">
+        <a href="/books" class="btn btn-secondary">
+            <i class="bi bi-arrow-left"></i> Retour au catalogue
+        </a>
+    </div>
+
+    <div class="card">
+        <div class="card-body">
+            <h5 class="card-title">@book.Title</h5>
+            <p class="card-text">Auteur : @book.Author</p>
+            <p class="card-text">Disponible : @(book.IsAvailable ? "Oui" : "Non")</p>
+
+            <button class="btn btn-primary" @onclick="BorrowBook" disabled="@isBorrowing || !AuthStateProvider.IsAuthenticated || !book.IsAvailable">
+                @if (isBorrowing)
+                {
+                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                    @:Emprunt en cours...
+                }
+                else
+                {
+                    @:Emprunter
+                }
+            </button>
+
+            @if (!AuthStateProvider.IsAuthenticated)
+            {
+                <p class="text-danger mt-2">Connectez-vous pour emprunter ce livre.</p>
+            }
+
+            @if (!string.IsNullOrEmpty(message))
+            {
+                <p class="@messageClass mt-2">@message</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    private BookDto? book;
+    private bool isBorrowing = false;
+    private string? message;
+    private string messageClass = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        book = await BookService.GetBookByIdAsync(Id);
+    }
+
+    private async Task BorrowBook()
+    {
+        if (book == null || AuthStateProvider.CurrentUser == null)
+            return;
+
+        isBorrowing = true;
+        message = null;
+
+        try
+        {
+            var createLoanDto = new CreateLoanDto(
+                AuthStateProvider.CurrentUser.Id,
+                book.Id
+            );
+
+
+            await LoanService.CreateLoanAsync(createLoanDto);
+            book = book with { IsAvailable = false };
+
+            message = "Livre emprunté avec succès !";
+            messageClass = "text-success";
+
+            await Task.Delay(2000);
+            Navigation.NavigateTo("/my-loans");
+        }
+        catch (Exception ex)
+        {
+            message = $"Erreur lors de l'emprunt : {ex.Message}";
+            messageClass = "text-danger";
+        }
+        finally
+        {
+            isBorrowing = false;
+        }
+    }
+}

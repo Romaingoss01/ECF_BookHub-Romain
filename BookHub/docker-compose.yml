@@ -1,0 +1,58 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: bookhub-postgres
+    environment:
+      POSTGRES_DB: bookhub
+      POSTGRES_USER: bookhub
+      POSTGRES_PASSWORD: bookhub
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  catalog-service:
+    build:
+      context: ./src
+      dockerfile: Services/BookHub.CatalogService/Dockerfile
+    ports:
+      - "5001:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__Default=Host=postgres;Port=5432;Database=bookhub;Username=bookhub;Password=bookhub
+    depends_on:
+      - postgres
+
+  user-service:
+    build:
+      context: ./src
+      dockerfile: Services/BookHub.UserService/Dockerfile
+    ports:
+      - "5002:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__Default=Host=postgres;Port=5432;Database=bookhub;Username=bookhub;Password=bookhub
+    depends_on:
+      - postgres
+
+  loan-service:
+    build:
+      context: ./src
+      dockerfile: Services/BookHub.LoanService/Dockerfile
+    ports:
+      - "5003:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ConnectionStrings__Default=Host=postgres;Port=5432;Database=bookhub;Username=bookhub;Password=bookhub
+    depends_on:
+      - postgres
+
+  blazor-client:
+    build:
+      context: ./src
+      dockerfile: Web/BookHub.BlazorClient/Dockerfile
+    ports:
+      - "8080:80"
+
+volumes:
+  postgres_data:

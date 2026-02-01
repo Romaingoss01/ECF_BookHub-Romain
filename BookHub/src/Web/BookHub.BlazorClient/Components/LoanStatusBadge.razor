@@ -1,0 +1,24 @@
+@using DTOsLoanStatus = BookHub.Shared.DTOs.LoanStatus
+
+<span class="badge @GetBadgeClass(Status)">
+    @Status
+</span>
+
+@code {
+    [Parameter]
+    public DTOsLoanStatus Status { get; set; }
+
+    [Parameter]
+    public DateTime DueDate { get; set; }
+
+    private string GetBadgeClass(DTOsLoanStatus status)
+    {
+        return status switch
+        {
+            DTOsLoanStatus.Active => "bg-primary",
+            DTOsLoanStatus.Returned => "bg-success",
+            DTOsLoanStatus.Overdue => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+}

@@ -1,0 +1,107 @@
+@page "/my-loans"
+@inject BookHub.BlazorClient.Services.ILoanService LoanService
+@inject BookHub.BlazorClient.Services.AuthStateProvider AuthStateProvider
+@using DTOsLoanStatus = BookHub.Shared.DTOs.LoanStatus
+
+<h3>Mes Emprunts</h3>
+
+@if (!AuthStateProvider.IsAuthenticated)
+{
+    <p class="text-danger">Connectez-vous pour voir vos emprunts.</p>
+}
+else if (loans == null)
+{
+    <p><em>Chargement...</em></p>
+}
+else if (!loans.Any())
+{
+    <p>Vous n'avez aucun emprunt en cours.</p>
+}
+else
+{
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Livre</th>
+                <th>Date d'emprunt</th>
+                <th>Date limite</th>
+                <th>Statut</th>
+                <th>Pénalité</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var loan in loans)
+            {
+                <tr>
+                    <td>@loan.BookTitle</td>
+                    <td>@loan.LoanDate.ToLocalTime().ToString("g")</td>
+                    <td>@loan.DueDate.ToLocalTime().ToString("g")</td>
+                    <td>
+                        <LoanStatusBadge Status="@loan.Status" DueDate="@loan.DueDate" />
+                    </td>
+                    <td>@(loan.PenaltyAmount.ToString("C"))</td>
+                    <td>
+                        @if (loan.Status == DTOsLoanStatus.Active)
+                        {
+                            <button class="btn btn-sm btn-success"
+                                    @onclick="() => ShowReturnConfirm(loan.Id, loan.BookTitle)">
+                                Retourner
+                            </button>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+<ConfirmDialog @ref="confirmDialog"
+               Title="Retourner le livre"
+               Message="@confirmMessage"
+               ConfirmText="Retourner"
+               OnConfirm="ConfirmReturn"
+               OnCancel="CancelReturn" />
+
+@code {
+    private List<BookHub.Shared.DTOs.LoanDto>? loans;
+
+    private ConfirmDialog confirmDialog;
+    private Guid loanIdToReturn;
+    private string confirmMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthStateProvider.IsAuthenticated)
+            return;
+
+        var userId = AuthStateProvider.CurrentUser!.Id;
+        loans = (await LoanService.GetUserLoansAsync(userId)).ToList();
+    }
+
+    private void ShowReturnConfirm(Guid loanId, string bookTitle)
+    {
+        loanIdToReturn = loanId;
+        confirmMessage = $"Voulez-vous vraiment retourner le livre \"{bookTitle}\" ?";
+        confirmDialog.Show();
+    }
+
+    private async Task ConfirmReturn()
+    {
+        var returnedLoan = await LoanService.ReturnLoanAsync(loanIdToReturn);
+        if (returnedLoan != null && loans != null)
+        {
+            var index = loans.FindIndex(l => l.Id == loanIdToReturn);
+            if (index >= 0)
+            {
+                loans[index] = returnedLoan;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private Task CancelReturn()
+    {
+        return Task.CompletedTask;
+    }
+}
